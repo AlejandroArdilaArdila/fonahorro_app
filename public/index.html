@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fondo de Ahorro y Crédito — Fonahorro</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="https://cdn.quilljs.com/1.3.7/quill.snow.css" />
+</head>
+<body>
+
+<!-- ===================== LOGIN ===================== -->
+<div id="login-screen">
+  <div class="login-card">
+    <img src="images/fonahorro-300.png" alt="Fonahorro" class="login-logo" />
+    <h2>Fondo de Ahorro y Crédito</h2>
+    <form id="login-form">
+      <div class="field">
+        <label>Documento</label>
+        <input type="text" id="login-doc" placeholder="Número de documento" required />
+      </div>
+      <div class="field">
+        <label>Contraseña</label>
+        <input type="password" id="login-pass" placeholder="Contraseña" required />
+      </div>
+      <div id="login-error" class="error-msg hidden"></div>
+      <button type="submit" class="btn-primary">Ingresar</button>
+    </form>
+    <p style="text-align:center;margin-top:1rem">
+      <a href="#" id="link-recuperar" style="font-size:.82rem;color:var(--navy)">¿Olvidaste tu contraseña?</a>
+    </p>
+  </div>
+
+  <!-- Panel de recuperación -->
+  <div class="login-card hidden" id="panel-recuperar" style="margin-top:1rem">
+    <h2 style="font-size:1rem">Recuperar contraseña</h2>
+    <p style="font-size:.85rem;color:var(--gray-600);margin-bottom:1rem">Ingresa tu número de documento y te enviaremos un correo con instrucciones.</p>
+    <div class="field">
+      <label>Documento</label>
+      <input type="text" id="rec-doc" placeholder="Número de documento" />
+    </div>
+    <div id="rec-msg" class="hidden" style="font-size:.85rem;margin-bottom:.8rem;padding:.6rem .8rem;border-radius:var(--radius)"></div>
+    <button id="btn-rec-enviar" class="btn-primary">Enviar instrucciones</button>
+    <p style="text-align:center;margin-top:.8rem">
+      <a href="#" id="link-volver-login" style="font-size:.82rem;color:var(--navy)">← Volver al inicio de sesión</a>
+    </p>
+  </div>
+</div>
+
+<!-- ===================== APP ===================== -->
+<div id="app-screen" class="hidden">
+
+  <!-- SIDEBAR -->
+  <aside id="sidebar">
+    <div class="sidebar-header">
+      <img src="images/fonahorro-50.png" alt="Fonahorro" />
+      <span>Fonahorro</span>
+    </div>
+
+    <!-- Admin nav -->
+    <nav id="nav-admin" class="hidden">
+      <a href="#" data-view="dashboard"       class="nav-item active">Dashboard</a>
+      <a href="#" data-view="usuarios"         class="nav-item">Usuarios</a>
+      <a href="#" data-view="parametros"       class="nav-item">Parámetros</a>
+      <a href="#" data-view="lineas"           class="nav-item">Líneas de Crédito</a>
+      <a href="#" data-view="aportes-admin"    class="nav-item">Aportes</a>
+      <a href="#" data-view="creditos-admin"   class="nav-item">Créditos</a>
+      <a href="#" data-view="eventos-admin"    class="nav-item">Eventos</a>
+      <a href="#" data-view="reportes"         class="nav-item">Reportes</a>
+      <a href="#" data-view="plantillas"       class="nav-item">Plantillas correo</a>
+    </nav>
+
+    <!-- Usuario nav -->
+    <nav id="nav-usuario" class="hidden">
+      <a href="#" data-view="mi-resumen"  class="nav-item active">Mi Resumen</a>
+      <a href="#" data-view="mis-aportes" class="nav-item">Mis Aportes</a>
+      <a href="#" data-view="mi-credito"   class="nav-item">Mi Crédito</a>
+      <a href="#" data-view="mis-eventos"  class="nav-item">Mis Eventos</a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <span id="user-name"></span>
+      <button id="btn-logout" class="btn-logout">Cerrar sesión</button>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT -->
+  <main id="main-content">
+
+    <!-- ── DASHBOARD ── -->
+    <section id="view-dashboard" class="view">
+      <h1>Dashboard</h1>
+      <div class="cards-grid" id="dashboard-cards">
+        <div class="stat-card">
+          <span class="stat-label">Total ahorros</span>
+          <span class="stat-value" id="stat-ahorros">—</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Asociados</span>
+          <span class="stat-value" id="stat-asociados">—</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Créditos activos</span>
+          <span class="stat-value" id="stat-creditos">—</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Monto prestado</span>
+          <span class="stat-value" id="stat-prestado">—</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Multas recaudadas</span>
+          <span class="stat-value" id="stat-multas">—</span>
+        </div>
+        <div class="stat-card gold">
+          <span class="stat-label">Año fiscal activo</span>
+          <span class="stat-value" id="stat-anio">—</span>
+        </div>
+      </div>
+
+      <h2 style="margin-top:2rem">Pendientes este mes</h2>
+      <div id="pendientes-mes"></div>
+    </section>
+
+    <!-- ── USUARIOS ── -->
+    <section id="view-usuarios" class="view hidden">
+      <div class="view-header">
+        <h1>Usuarios</h1>
+        <button class="btn-primary" id="btn-nuevo-usuario">+ Nuevo usuario</button>
+      </div>
+      <div class="table-wrap">
+        <table id="tabla-usuarios">
+          <thead><tr>
+            <th>Nombres</th><th>Documento</th><th>Correo</th><th>Teléfono</th><th>Rol</th><th>Estado</th><th>Acceso</th><th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ── PARÁMETROS ── -->
+    <section id="view-parametros" class="view hidden">
+      <div class="view-header">
+        <h1>Parámetros del Fondo</h1>
+        <button class="btn-primary" id="btn-nuevo-param">+ Nuevo parámetro</button>
+      </div>
+      <div class="table-wrap">
+        <table id="tabla-parametros">
+          <thead><tr>
+            <th>Año</th><th>Cupo</th><th>Multa aporte</th><th>Multa crédito</th><th>Día pago</th><th>Mes inicio</th><th>Estado</th><th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <h2 style="margin-top:2rem">Afiliaciones</h2>
+      <div class="view-header" style="margin-bottom:0.5rem">
+        <span></span>
+        <button class="btn-secondary" id="btn-afiliar">+ Afiliar usuario</button>
+      </div>
+      <div class="table-wrap">
+        <table id="tabla-afiliados">
+          <thead><tr>
+            <th>Nombre</th><th>Documento</th><th class="th-r">Ahorro mensual</th><th class="th-r">Ahorro base</th><th class="th-r">Total ahorrado</th><th>Tiene crédito</th><th>Afiliado</th><th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ── LÍNEAS DE CRÉDITO ── -->
+    <section id="view-lineas" class="view hidden">
+      <div class="view-header">
+        <h1>Líneas de Crédito</h1>
+        <button class="btn-primary" id="btn-nueva-linea">+ Nueva línea</button>
+      </div>
+      <div class="table-wrap">
+        <table id="tabla-lineas">
+          <thead><tr>
+            <th>Nombre</th><th>Plazo min</th><th>Plazo max</th><th>Monto min</th><th>Monto max</th><th>Interés %</th><th>Codeudor</th><th>Estado</th><th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ── APORTES ADMIN ── -->
+    <section id="view-aportes-admin" class="view hidden">
+      <div class="view-header">
+        <h1>Aportes</h1>
+        <button class="btn-primary" id="btn-registrar-aporte">+ Registrar aporte</button>
+      </div>
+
+      <!-- Filtros aportes -->
+      <div class="filtros-aportes">
+        <!-- Asociado multi-select -->
+        <div class="fil-group">
+          <label class="fil-label">Asociado</label>
+          <div class="fil-multisel" id="fil-asociado-wrap">
+            <input type="text" id="fil-asociado-search" placeholder="Nombre o documento…" autocomplete="off" />
+            <select id="fil-asociado" multiple size="4"></select>
+          </div>
+        </div>
+
+        <!-- Rango de fechas -->
+        <div class="fil-group">
+          <label class="fil-label">Fecha recibido</label>
+          <div class="fil-fecha-rango">
+            <input type="date" id="fil-fecha-desde" title="Desde" />
+            <span class="fil-sep">—</span>
+            <input type="date" id="fil-fecha-hasta" title="Hasta" />
+          </div>
+        </div>
+
+        <!-- Quien recibe -->
+        <div class="fil-group">
+          <label class="fil-label">Recibido por</label>
+          <div class="fil-multisel" id="fil-receptor-wrap">
+            <input type="text" id="fil-receptor-search" placeholder="Nombre o documento…" autocomplete="off" />
+            <select id="fil-receptor" multiple size="3"></select>
+          </div>
+        </div>
+
+        <!-- Con multa -->
+        <div class="fil-group fil-group-check">
+          <label class="fil-label">&nbsp;</label>
+          <label class="fil-check">
+            <input type="checkbox" id="fil-con-multa" />
+            Solo con multa
+          </label>
+        </div>
+
+        <div class="fil-group fil-group-check">
+          <label class="fil-label">&nbsp;</label>
+          <button class="btn-secondary" id="btn-filtrar-aportes">Filtrar</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table id="tabla-aportes">
+          <thead><tr>
+            <th>Asociado</th>
+            <th>Mes/Año</th>
+            <th class="th-r">Aporte</th>
+            <th class="th-r">Interés</th>
+            <th class="th-r">Abono capital</th>
+            <th class="th-r">Multa aporte</th>
+            <th class="th-r">Multa crédito</th>
+            <th class="th-r">Evento</th>
+            <th>Fecha recibido</th>
+            <th>Recibido por</th>
+            <th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ── CRÉDITOS ADMIN ── -->
+    <section id="view-creditos-admin" class="view hidden">
+      <div class="view-header">
+        <h1>Créditos</h1>
+        <button class="btn-primary" id="btn-nuevo-credito">+ Nuevo crédito</button>
+      </div>
+      <div class="table-wrap">
+        <table id="tabla-creditos">
+          <thead><tr>
+            <th>Asociado</th><th>Línea</th><th>Monto</th><th>Desembolso</th><th>Plazo</th><th>Estado</th><th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ── EVENTOS (admin) ── -->
+    <section id="view-eventos-admin" class="view hidden">
+      <div class="view-header">
+        <h1>Eventos</h1>
+        <button class="btn-primary" id="btn-nuevo-evento">+ Nuevo evento</button>
+      </div>
+      <div class="table-wrap">
+        <table id="tabla-eventos">
+          <thead><tr>
+            <th>Título</th>
+            <th>Fecha</th>
+            <th>Mes corte</th>
+            <th class="th-r">Valor/cupo</th>
+            <th class="th-r">Recaudado</th>
+            <th class="th-r">Costo</th>
+            <th class="th-r">Ganancia</th>
+            <th>Estado</th>
+            <th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <!-- Panel de participaciones del evento seleccionado -->
+      <div id="evento-detalle" class="hidden" style="margin-top:1.5rem">
+        <div class="view-header" style="margin-bottom:.75rem">
+          <h2 id="evento-detalle-titulo" style="font-size:1rem;margin:0"></h2>
+          <div style="display:flex;gap:.5rem;align-items:center">
+            <input type="number" id="ev-costo" placeholder="Valor costo" min="0" style="width:160px" />
+            <button class="btn-secondary" id="btn-ev-guardar-costo">Guardar costo</button>
+            <button class="btn-primary"   id="btn-ev-agregar-part">+ Agregar asociado</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="tabla-ev-participaciones">
+            <thead><tr>
+              <th>Asociado</th>
+              <th>Documento</th>
+              <th class="th-r">Cupos base</th>
+              <th class="th-r">Cupos</th>
+              <th class="th-r">Valor total</th>
+              <th>Estado</th>
+              <th>Fecha pago</th>
+              <th></th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── PLANTILLAS ── -->
+    <section id="view-plantillas" class="view hidden">
+      <div class="view-header">
+        <h1>Plantillas de correo</h1>
+        <button class="btn-primary" id="btn-nueva-plantilla">+ Nueva plantilla</button>
+      </div>
+      <div class="table-wrap">
+        <table id="tabla-plantillas">
+          <thead><tr>
+            <th>Clave</th><th>Nombre</th><th>Asunto</th><th>Estado</th><th>Última modificación</th><th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ── REPORTES ── -->
+    <section id="view-reportes" class="view hidden">
+      <h1>Reportes</h1>
+      <div class="reportes-grid">
+        <div class="reporte-card">
+          <h3>Estado del mes</h3>
+          <div class="filtros">
+            <label>Mes <input type="number" id="rpt-mes" min="1" max="12" /></label>
+            <label>Año <input type="number" id="rpt-anio" /></label>
+            <button class="btn-secondary" id="btn-rpt-mes">Consultar</button>
+          </div>
+          <div id="rpt-mes-resultado"></div>
+        </div>
+        <div class="reporte-card">
+          <h3>Aportes anuales</h3>
+          <div class="filtros">
+            <label>Año <input type="number" id="rpt-anio2" /></label>
+            <button class="btn-secondary" id="btn-rpt-anual">Consultar</button>
+          </div>
+          <div id="rpt-anual-resultado"></div>
+        </div>
+      </div>
+
+      <!-- Distribución de intereses — ocupa el ancho completo -->
+      <div class="reporte-card" style="margin-top:1.5rem">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem">
+          <h3 style="margin:0">Distribución de intereses por asociado</h3>
+          <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+            <label style="font-size:.85rem">Año fiscal
+              <select id="rpt-dist-param" class="input" style="margin-left:.4rem;min-width:120px"></select>
+            </label>
+            <button class="btn-secondary" id="btn-rpt-dist">Consultar</button>
+            <button class="btn-secondary" id="btn-rpt-dist-xls" style="display:none">&#11015; Exportar XLS</button>
+          </div>
+        </div>
+        <div id="rpt-dist-resultado" style="margin-top:.75rem"></div>
+      </div>
+    </section>
+
+    <!-- ── MI RESUMEN (usuario) ── -->
+    <section id="view-mi-resumen" class="view hidden">
+      <h1>Mi Resumen</h1>
+      <div class="cards-grid" id="resumen-cards">
+        <div class="stat-card">
+          <span class="stat-label">Ahorro mensual</span>
+          <span class="stat-value" id="res-mensual">—</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Crédito activo</span>
+          <span class="stat-value" id="res-credito">—</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Aportes realizados</span>
+          <span class="stat-value" id="res-aportes">—</span>
+        </div>
+      </div>
+
+      <!-- Desglose de ahorro año fiscal -->
+      <div class="resumen-ahorro-bloque">
+        <h2 class="resumen-ahorro-titulo">Ahorro acumulado — año fiscal</h2>
+        <div class="resumen-ahorro-grid">
+          <div class="resumen-ahorro-card">
+            <span class="ra-label">Saldo base</span>
+            <span class="ra-value" id="res-ahorro-base">—</span>
+            <span class="ra-hint">Saldo trasladado del ejercicio anterior</span>
+          </div>
+          <div class="resumen-ahorro-sep">+</div>
+          <div class="resumen-ahorro-card">
+            <span class="ra-label">Aportes año fiscal</span>
+            <span class="ra-value" id="res-ahorro-fiscal">—</span>
+            <span class="ra-hint">Suma de aportes del ejercicio activo</span>
+          </div>
+          <div class="resumen-ahorro-sep">=</div>
+          <div class="resumen-ahorro-card resumen-ahorro-total">
+            <span class="ra-label">Total ahorro</span>
+            <span class="ra-value" id="res-ahorro-total">—</span>
+            <span class="ra-hint">Base + aportes del año fiscal</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bloque de rendimientos -->
+      <div class="resumen-ahorro-bloque">
+        <h2 class="resumen-ahorro-titulo">Rendimientos — año fiscal</h2>
+        <div class="resumen-rendimientos-grid">
+          <div class="resumen-rend-card">
+            <span class="ra-label">Ganancia del fondo</span>
+            <span class="ra-value" id="res-ganancia-total">—</span>
+            <div class="ra-hint" id="res-ganancia-detalle" style="margin-top:.3rem;line-height:1.6"></div>
+          </div>
+          <div class="resumen-rend-sep">×</div>
+          <div class="resumen-rend-card">
+            <span class="ra-label">Tu participación</span>
+            <span class="ra-value" id="res-pct-participacion">—</span>
+            <span class="ra-hint">% según tu ahorro vs total del fondo</span>
+          </div>
+          <div class="resumen-rend-sep">=</div>
+          <div class="resumen-rend-card resumen-ahorro-total">
+            <span class="ra-label">Valor ganado</span>
+            <span class="ra-value" id="res-valor-ganado">—</span>
+            <span class="ra-hint">Tu parte proporcional a la fecha</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── MIS APORTES (usuario) ── -->
+    <section id="view-mis-aportes" class="view hidden">
+      <h1>Mis Aportes</h1>
+      <div class="table-wrap">
+        <table id="tabla-mis-aportes">
+          <thead><tr>
+            <th>Mes/Año</th><th class="th-r">Aporte</th><th class="th-r">Abono crédito</th><th class="th-r">Multa aporte</th><th class="th-r">Multa crédito</th><th class="th-r">Evento</th><th class="th-r">Total</th><th>Fecha recibido</th><th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ── MI CRÉDITO (usuario) ── -->
+    <section id="view-mi-credito" class="view hidden">
+      <h1>Mi Crédito</h1>
+      <div id="mi-credito-content"></div>
+    </section>
+
+    <!-- ── MIS EVENTOS (usuario) ── -->
+    <section id="view-mis-eventos" class="view hidden">
+      <h1>Mis Eventos</h1>
+      <div class="table-wrap">
+        <table id="tabla-mis-eventos">
+          <thead><tr>
+            <th>Evento</th>
+            <th>Fecha</th>
+            <th>Mes corte</th>
+            <th class="th-r">Cupos base</th>
+            <th class="th-r">Mis cupos</th>
+            <th class="th-r">Mi aporte</th>
+            <th>Estado pago</th>
+            <th>Fecha pago</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ===================== MODALES ===================== -->
+
+<!-- Modal genérico -->
+<div id="modal-overlay" class="hidden">
+  <div id="modal-box">
+    <div id="modal-header">
+      <h3 id="modal-title"></h3>
+      <button id="modal-close">&times;</button>
+    </div>
+    <div id="modal-body"></div>
+    <div id="modal-footer">
+      <button id="modal-cancel" class="btn-secondary">Cancelar</button>
+      <button id="modal-confirm" class="btn-primary">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://cdn.quilljs.com/1.3.7/quill.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/admin.js"></script>
+<script src="js/usuario.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
