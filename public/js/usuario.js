@@ -150,11 +150,12 @@ const Usuario = (() => {
 
       if (!creditos || creditos.length === 0) {
         cont.innerHTML = '<p class="no-credito">No tiene créditos registrados.</p>';
-        return;
+      } else {
+        cont.innerHTML = creditos.map(c => _creditoCardHtml(c, anio_fiscal)).join('');
       }
-
-      cont.innerHTML = creditos.map(c => _creditoCardHtml(c, anio_fiscal)).join('');
     } catch (e) { cont.innerHTML = `<p style="color:var(--red)">${e.message}</p>`; }
+
+    _cargarMisPostulaciones();
   }
 
   const MESES_U = ['Enero','Febrero','Marzo','Abril','Mayo','Junio',
@@ -185,6 +186,52 @@ const Usuario = (() => {
       </tr>`).join('');
     } catch (e) { tbody.innerHTML = `<tr><td colspan="${cols}">${e.message}</td></tr>`; }
   }
+
+  // ── Postulaciones de crédito (usuario) ──────────────────
+  async function _cargarMisPostulaciones() {
+    const tbody = document.querySelector('#tabla-mis-postulaciones tbody');
+    if (!tbody) return;
+    tbody.innerHTML = '<tr><td colspan="4">Cargando...</td></tr>';
+    try {
+      const rows = await api('/postulaciones');
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="4" style="color:var(--gray-400)">Sin postulaciones registradas.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map(p => `
+        <tr>
+          <td>${fmtFecha(p.fecha_solicitud)}</td>
+          <td class="td-r"><strong>${fmt(p.monto_solicitado)}</strong></td>
+          <td>${p.estado === 'Tramitado'
+              ? '<span class="badge badge-green">Tramitado</span>'
+              : '<span class="badge badge-gray">Solicitado</span>'}</td>
+          <td style="font-size:.82rem;color:var(--gray-500)">${p.observaciones || '—'}</td>
+        </tr>`).join('');
+    } catch (e) { tbody.innerHTML = `<tr><td colspan="4">${e.message}</td></tr>`; }
+  }
+
+  // Botón nueva postulación — se inicializa una sola vez
+  document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('btn-nueva-postulacion')?.addEventListener('click', () => {
+      abrirModal(
+        'Solicitar crédito',
+        `<p style="font-size:.9rem;color:var(--gray-600);margin-bottom:1rem;line-height:1.6">
+           Indica el monto que deseas solicitar. Tu postulación quedará en estado <strong>Solicitado</strong>
+           hasta que un administrador la gestione.
+         </p>
+         <div class="modal-field"><label>Monto solicitado *</label>
+           <input id="np-monto" type="number" min="0" step="1000" placeholder="Ej: 5000000" />
+         </div>`,
+        async () => {
+          const monto = parseFloat(document.getElementById('np-monto').value);
+          if (!monto || monto <= 0) throw new Error('Ingresa un monto válido.');
+          await api('/postulaciones', { method: 'POST', body: JSON.stringify({ monto_solicitado: monto }) });
+          mostrarToast('Postulación registrada correctamente.', 'ok');
+          _cargarMisPostulaciones();
+        }
+      );
+    });
+  });
 
   return { cargarResumen, cargarMisAportes, cargarMiCredito, cargarMisEventos, descargarRecibo: _descargarReciboUsuario };
 })();

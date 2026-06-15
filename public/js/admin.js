@@ -42,11 +42,34 @@ const Admin = (() => {
           <td>${u.correo
             ? `<button class="btn-icon" onclick="Admin.enviarAcceso(${u.id},'${u.correo}')" title="Enviar link de acceso">&#9993;</button>`
             : '<span style="color:var(--gray-400);font-size:.75rem">Sin correo</span>'}</td>
-          <td>
+          <td style="white-space:nowrap">
             <button class="btn-icon" onclick="Admin.editarUsuario(${u.id})" title="Editar">&#9998;</button>
+            <button class="btn-icon" onclick="Admin.resetearPassword(${u.id},'${u.nombres.replace(/'/g,"\\\'")}')" title="Resetear contraseña">&#128273;</button>
           </td>
         </tr>`).join('');
     } catch (e) { tbody.innerHTML = `<tr><td colspan="8">${e.message}</td></tr>`; }
+  }
+
+  function resetearPassword(id, nombre) {
+    abrirModal(
+      `Resetear contraseña — ${nombre}`,
+      `<div class="modal-field">
+         <label>Nueva contraseña *</label>
+         <input id="rp-nueva" type="password" placeholder="Mínimo 6 caracteres" autocomplete="new-password" />
+       </div>
+       <div class="modal-field" style="margin-top:.6rem">
+         <label>Confirmar contraseña *</label>
+         <input id="rp-confirma" type="password" placeholder="Repite la contraseña" autocomplete="new-password" />
+       </div>`,
+      async () => {
+        const nueva    = document.getElementById('rp-nueva').value;
+        const confirma = document.getElementById('rp-confirma').value;
+        if (!nueva || nueva.length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres.');
+        if (nueva !== confirma)         throw new Error('Las contraseñas no coinciden.');
+        await api(`/usuarios/${id}/reset-password`, { method: 'PUT', body: JSON.stringify({ password_nueva: nueva }) });
+        mostrarToast('Contraseña restablecida correctamente.', 'ok');
+      }
+    );
   }
 
   async function enviarAcceso(id, correo) {
@@ -130,7 +153,7 @@ const Admin = (() => {
   // ── PARÁMETROS ────────────────────────────────────────
   async function cargarParametros() {
     const tbody = document.querySelector('#tabla-parametros tbody');
-    tbody.innerHTML = '<tr><td colspan="8">Cargando...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9">Cargando...</td></tr>';
     try {
       const rows = await api('/parametros');
       tbody.innerHTML = rows.map(p => `
@@ -139,6 +162,7 @@ const Admin = (() => {
           <td>${fmt(p.monto_cupo)}</td>
           <td>${fmt(p.valor_multa_aporte)}</td>
           <td>${fmt(p.valor_multa_credito)}</td>
+          <td>${fmt(p.administracion)}</td>
           <td>${p.dia_pago}</td>
           <td>${p.mes_inicio}</td>
           <td>${badgeEstado(p.estado)}</td>
@@ -149,7 +173,7 @@ const Admin = (() => {
               : ''}
           </td>
         </tr>`).join('');
-    } catch (e) { tbody.innerHTML = `<tr><td colspan="8">${e.message}</td></tr>`; }
+    } catch (e) { tbody.innerHTML = `<tr><td colspan="9">${e.message}</td></tr>`; }
 
     cargarAfiliados();
   }
@@ -179,6 +203,11 @@ const Admin = (() => {
         <div class="modal-field"><label>Multa crédito / día ($)</label>
           <input id="p-mc" type="number" min="0" value="${p.valor_multa_credito || 0}" />
         </div>
+      </div>
+      <div class="modal-row">
+        <div class="modal-field"><label>Administración ($)</label>
+          <input id="p-adm" type="number" min="0" step="0.01" value="${p.administracion || 0}" />
+        </div>
       </div>`;
   }
 
@@ -191,9 +220,10 @@ const Admin = (() => {
         anio_fiscal:          parseInt(document.getElementById('p-anio').value),
         dia_pago:             parseInt(document.getElementById('p-dia').value),
         mes_inicio:           parseInt(document.getElementById('p-mes').value),
-        monto_cupo:           parseFloat(document.getElementById('p-cupo').value) || 0,
-        valor_multa_aporte:   parseFloat(document.getElementById('p-ma').value)  || 0,
-        valor_multa_credito:  parseFloat(document.getElementById('p-mc').value)  || 0
+        monto_cupo:           parseFloat(document.getElementById('p-cupo').value)  || 0,
+        valor_multa_aporte:   parseFloat(document.getElementById('p-ma').value)    || 0,
+        valor_multa_credito:  parseFloat(document.getElementById('p-mc').value)    || 0,
+        administracion:       parseFloat(document.getElementById('p-adm').value)   || 0
       })});
       mostrarToast('Parámetro creado y activado.', 'ok');
       cargarParametros();
@@ -206,9 +236,10 @@ const Admin = (() => {
       await api(`/parametros/${id}`, { method: 'PUT', body: JSON.stringify({
         dia_pago:             parseInt(document.getElementById('p-dia').value),
         mes_inicio:           parseInt(document.getElementById('p-mes').value),
-        monto_cupo:           parseFloat(document.getElementById('p-cupo').value) || 0,
-        valor_multa_aporte:   parseFloat(document.getElementById('p-ma').value)  || 0,
-        valor_multa_credito:  parseFloat(document.getElementById('p-mc').value)  || 0
+        monto_cupo:           parseFloat(document.getElementById('p-cupo').value)  || 0,
+        valor_multa_aporte:   parseFloat(document.getElementById('p-ma').value)    || 0,
+        valor_multa_credito:  parseFloat(document.getElementById('p-mc').value)    || 0,
+        administracion:       parseFloat(document.getElementById('p-adm').value)   || 0
       })});
       mostrarToast('Parámetro actualizado.', 'ok');
       cargarParametros();
@@ -722,19 +753,19 @@ const Admin = (() => {
     const c     = _apCalculo.calculo;
     const r     = v => Math.round(v * 100) / 100;
 
-    // Distribuir en orden
+    // Leer valor del evento antes de la cascada para incluirlo en el orden
+    const valorEvento = _apCalculo.evento && !_apCalculo.evento.ya_pagado
+      ? _apParseMonto(document.getElementById('ap-evento-valor'))
+      : 0;
+
+    // Distribuir en orden: interés → multas → aporte → evento → abono (solo excedente)
     let rest = r(Math.max(0, total));
     const interes   = r(Math.min(rest, c.interes_credito));   rest = r(rest - interes);
     const multaC    = r(Math.min(rest, c.multa_credito));      rest = r(rest - multaC);
     const aporte    = r(Math.min(rest, c.aporte));             rest = r(rest - aporte);
     const multaA    = r(Math.min(rest, c.multa_aporte));       rest = r(rest - multaA);
+    const evento    = r(Math.min(rest, valorEvento));          rest = r(rest - evento);
     const abono     = _apCalculo.asociado.tiene_credito ? rest : 0;
-
-    // Actualizar valores en el DOM
-    // Leer valor del evento (campo separado)
-    const valorEvento = _apCalculo.evento && !_apCalculo.evento.ya_pagado
-      ? _apParseMonto(document.getElementById('ap-evento-valor'))
-      : 0;
 
     const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = fmt(val); };
     set('ap-val-interes',       interes);
@@ -742,7 +773,7 @@ const Admin = (() => {
     set('ap-val-aporte',        aporte);
     set('ap-val-multa-aporte',  multaA);
     set('ap-val-abono',         abono);
-    set('ap-val-evento',        valorEvento);
+    set('ap-val-evento',        evento);
     // Mínimo = regular mínimo + cuota evento
     set('ap-val-minimo',        c.total_minimo + valorEvento);
 
@@ -1008,6 +1039,29 @@ const Admin = (() => {
             <div style="background:var(--blue-50,#eff6ff);border:2px solid var(--blue-300,#93c5fd);border-radius:8px;padding:.6rem .9rem">
               <div style="font-size:.75rem;color:var(--blue-500,#3b82f6);text-transform:uppercase;letter-spacing:.04em;font-weight:600">Total a distribuir</div>
               <div style="font-size:1.1rem;font-weight:700;color:var(--green)">${fmt(d.total_distribuir)}</div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.6rem;margin-bottom:1.2rem">
+            <div style="background:var(--gray-50);border:1px solid var(--gray-200);border-radius:8px;padding:.7rem 1rem">
+              <div style="font-size:.72rem;color:var(--gray-400);text-transform:uppercase;letter-spacing:.05em;font-weight:600;margin-bottom:.3rem">Recaudo eventos</div>
+              <div style="display:flex;gap:.5rem;align-items:baseline;flex-wrap:wrap">
+                <span style="font-size:.78rem;color:var(--gray-500)">Recibido</span>
+                <span style="font-size:1rem;font-weight:700;color:var(--green)">${fmt(d.total_recaudado_eventos)}</span>
+                <span style="font-size:.78rem;color:var(--gray-400)">|</span>
+                <span style="font-size:.78rem;color:var(--gray-500)">Costo</span>
+                <span style="font-size:1rem;font-weight:700;color:var(--red)">${fmt(d.total_costo_eventos)}</span>
+              </div>
+            </div>
+            <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:.7rem 1rem">
+              <div style="font-size:.72rem;color:#c2410c;text-transform:uppercase;letter-spacing:.05em;font-weight:600;margin-bottom:.3rem">Administración</div>
+              <div style="font-size:1rem;font-weight:700;color:#ea580c">${fmt(d.total_administracion)}</div>
+              <div style="font-size:.72rem;color:var(--gray-400);margin-top:.2rem">Descuento por gestión del fondo</div>
+            </div>
+            <div style="background:#f0fdf4;border:2px solid #86efac;border-radius:8px;padding:.7rem 1rem">
+              <div style="font-size:.72rem;color:#15803d;text-transform:uppercase;letter-spacing:.05em;font-weight:600;margin-bottom:.3rem">Neto tras administración</div>
+              <div style="font-size:1.15rem;font-weight:800;color:#16a34a">${fmt(d.total_neto)}</div>
+              <div style="font-size:.72rem;color:var(--gray-400);margin-top:.2rem">Total distribuir − administración</div>
             </div>
           </div>
           <div class="table-wrap">
@@ -1595,11 +1649,108 @@ const Admin = (() => {
     _initEventos();
   }
 
+  // ── POSTULACIONES ────────────────────────────────────────
+  async function cargarPostulaciones() {
+    const tbody = document.querySelector('#tabla-postulaciones tbody');
+    tbody.innerHTML = '<tr><td colspan="7">Cargando...</td></tr>';
+    let usuarios = [];
+    try {
+      usuarios = await api('/usuarios');
+    } catch (_) {}
+    try {
+      const rows = await api('/postulaciones');
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="7" style="color:var(--gray-400)">Sin postulaciones registradas.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map(p => `
+        <tr>
+          <td>${p.nombres}</td>
+          <td>${p.documento}</td>
+          <td>${fmtFecha(p.fecha_solicitud)}</td>
+          <td class="td-r"><strong>${fmt(p.monto_solicitado)}</strong></td>
+          <td>${p.estado === 'Tramitado'
+              ? badge('Tramitado', 'green')
+              : badge('Solicitado', 'gray')}</td>
+          <td style="font-size:.82rem;color:var(--gray-500);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+              title="${(p.observaciones||'').replace(/"/g,'&quot;')}">${p.observaciones || '—'}</td>
+          <td style="white-space:nowrap">
+            <button class="btn-icon" onclick="Admin.editarPostulacion(${p.id})" title="Editar">&#9998;</button>
+            <button class="btn-icon" onclick="Admin.eliminarPostulacion(${p.id})" title="Eliminar" style="color:var(--red)">&#10006;</button>
+          </td>
+        </tr>`).join('');
+    } catch (e) { tbody.innerHTML = `<tr><td colspan="7">${e.message}</td></tr>`; }
+
+    // Guardar lista de usuarios para el select del modal
+    cargarPostulaciones._usuarios = usuarios;
+  }
+
+  function editarPostulacion(id) {
+    api('/postulaciones').then(rows => {
+      const p   = rows.find(r => r.id === id);
+      if (!p) return mostrarToast('Postulación no encontrada.', 'err');
+      const us  = cargarPostulaciones._usuarios || [];
+      const optsUsuarios = us.map(u =>
+        `<option value="${u.id}" ${u.id === p.id_asociado ? 'selected' : ''}>${u.nombres} (${u.documento})</option>`
+      ).join('');
+      abrirModal(`Editar postulación #${p.id}`, `
+        <div class="modal-row">
+          <div class="modal-field"><label>Asociado *</label>
+            <select id="ep-usuario">${optsUsuarios}</select>
+          </div>
+          <div class="modal-field"><label>Fecha solicitud *</label>
+            <input id="ep-fecha" type="date" value="${(p.fecha_solicitud||'').slice(0,10)}" />
+          </div>
+        </div>
+        <div class="modal-row">
+          <div class="modal-field"><label>Monto solicitado *</label>
+            <input id="ep-monto" type="number" min="0" step="1000" value="${p.monto_solicitado}" />
+          </div>
+          <div class="modal-field"><label>Estado *</label>
+            <select id="ep-estado">
+              <option value="Solicitado" ${p.estado==='Solicitado'?'selected':''}>Solicitado</option>
+              <option value="Tramitado"  ${p.estado==='Tramitado' ?'selected':''}>Tramitado</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-field"><label>Observaciones</label>
+          <textarea id="ep-obs" rows="3" style="width:100%;resize:vertical">${p.observaciones||''}</textarea>
+        </div>`,
+        async () => {
+          const monto = parseFloat(document.getElementById('ep-monto').value);
+          if (!monto || monto <= 0) throw new Error('Ingresa un monto válido.');
+          await api(`/postulaciones/${id}`, { method: 'PUT', body: JSON.stringify({
+            id_asociado:     parseInt(document.getElementById('ep-usuario').value),
+            fecha_solicitud: document.getElementById('ep-fecha').value,
+            monto_solicitado: monto,
+            estado:          document.getElementById('ep-estado').value,
+            observaciones:   document.getElementById('ep-obs').value.trim() || null
+          })});
+          mostrarToast('Postulación actualizada.', 'ok');
+          cargarPostulaciones();
+        }
+      );
+    }).catch(e => mostrarToast(e.message, 'err'));
+  }
+
+  function eliminarPostulacion(id) {
+    abrirModal(
+      'Eliminar postulación',
+      `<p style="font-size:.9rem;color:var(--gray-600);line-height:1.7">¿Confirmas eliminar la postulación <strong>#${id}</strong>?<br>Esta acción no se puede deshacer.</p>`,
+      async () => {
+        await api(`/postulaciones/${id}`, { method: 'DELETE' });
+        mostrarToast('Postulación eliminada.', 'ok');
+        cargarPostulaciones();
+      }
+    );
+  }
+
   return {
     init,
     cargarDashboard,
     cargarUsuarios,
     editarUsuario,
+    resetearPassword,
     enviarAcceso,
     cargarParametros,
     editarAfiliado,
@@ -1611,6 +1762,9 @@ const Admin = (() => {
     enviarRecibo,
     cargarCreditosAdmin,
     editarCredito,
+    cargarPostulaciones,
+    editarPostulacion,
+    eliminarPostulacion,
     editarParametro,
     activarParametro,
     cargarPlantillas,

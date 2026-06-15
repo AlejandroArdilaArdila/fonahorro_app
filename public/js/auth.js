@@ -56,6 +56,35 @@ document.getElementById('btn-logout').addEventListener('click', () => {
   document.getElementById('login-screen').classList.remove('hidden');
 });
 
+// ── Cambiar contraseña (usuario autenticado) ──
+document.getElementById('btn-cambiar-pass').addEventListener('click', () => {
+  abrirModal(
+    'Cambiar contraseña',
+    `<div class="modal-field">
+       <label>Contraseña actual *</label>
+       <input id="cp-actual" type="password" placeholder="Contraseña actual" autocomplete="current-password" />
+     </div>
+     <div class="modal-field" style="margin-top:.6rem">
+       <label>Nueva contraseña *</label>
+       <input id="cp-nueva" type="password" placeholder="Mínimo 6 caracteres" autocomplete="new-password" />
+     </div>
+     <div class="modal-field" style="margin-top:.6rem">
+       <label>Confirmar nueva contraseña *</label>
+       <input id="cp-confirma" type="password" placeholder="Repite la nueva contraseña" autocomplete="new-password" />
+     </div>`,
+    async () => {
+      const actual   = document.getElementById('cp-actual').value;
+      const nueva    = document.getElementById('cp-nueva').value;
+      const confirma = document.getElementById('cp-confirma').value;
+      if (!actual)              throw new Error('Ingresa tu contraseña actual.');
+      if (!nueva || nueva.length < 6) throw new Error('La nueva contraseña debe tener al menos 6 caracteres.');
+      if (nueva !== confirma)   throw new Error('Las contraseñas no coinciden.');
+      await api('/auth/cambiar-password', { method: 'PUT', body: JSON.stringify({ password_actual: actual, password_nueva: nueva }) });
+      mostrarToast('Contraseña cambiada correctamente.', 'ok');
+    }
+  );
+});
+
 // ── Flujo recuperar contraseña ──
 (function () {
   const loginCard  = document.querySelector('#login-screen .login-card');

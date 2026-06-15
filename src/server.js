@@ -52,6 +52,9 @@ app.use('/api/plantillas', plantillasRoutes);
 const eventosRoutes = require('./routes/eventos');
 app.use('/api/eventos', eventosRoutes);
 
+const postulacionesRoutes = require('./routes/postulaciones');
+app.use('/api/postulaciones', postulacionesRoutes);
+
 const PORT = process.env.PORT || 3001;
 app.listen(PORT, () => {
     console.log(`Fondo API corriendo en puerto ${PORT}`);

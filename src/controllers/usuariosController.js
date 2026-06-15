@@ -91,3 +91,21 @@ exports.eliminar = async (req, res) => {
         res.status(500).json({ error: `Error al eliminar usuario: ${error.message}` });
     }
 };
+
+exports.resetearPassword = async (req, res) => {
+    const { id } = req.params;
+    const { password_nueva } = req.body;
+    if (!password_nueva || password_nueva.length < 6) {
+        return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres.' });
+    }
+    try {
+        const bcrypt = require('bcryptjs');
+        const [existe] = await db.query('SELECT id FROM usuarios WHERE id = ?', [id]);
+        if (existe.length === 0) return res.status(404).json({ error: 'Usuario no encontrado.' });
+        const hashed = await bcrypt.hash(password_nueva, 10);
+        await db.query('UPDATE usuarios SET password = ? WHERE id = ?', [hashed, id]);
+        res.json({ mensaje: 'Contraseña restablecida correctamente.' });
+    } catch (error) {
+        res.status(500).json({ error: `Error al restablecer contraseña: ${error.message}` });
+    }
+};

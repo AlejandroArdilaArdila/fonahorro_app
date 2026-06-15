@@ -8,15 +8,18 @@ const App = (() => {
     'parametros':     () => Admin.cargarParametros(),
     'lineas':         () => Admin.cargarLineas(),
     'aportes-admin':  () => Admin.cargarAportes(),
-    'creditos-admin': () => Admin.cargarCreditosAdmin(),
+    'creditos-admin':   () => Admin.cargarCreditosAdmin(),
+    'postulaciones':    () => Admin.cargarPostulaciones(),
     'eventos-admin':  () => Admin.cargarEventos(),
     'reportes':       () => {},
     'plantillas':     () => Admin.cargarPlantillas(),
+    'bingo-admin':    () => BingoAdmin.cargar(),
     // Usuario
     'mi-resumen':     () => Usuario.cargarResumen(),
     'mis-aportes':    () => Usuario.cargarMisAportes(),
     'mi-credito':     () => Usuario.cargarMiCredito(),
-    'mis-eventos':    () => Usuario.cargarMisEventos()
+    'mis-eventos':    () => Usuario.cargarMisEventos(),
+    'bingo-juego':    () => BingoJuego.cargar()
   };
 
   function mostrarVista(nombre) {
@@ -59,10 +62,12 @@ const App = (() => {
       document.getElementById('nav-usuario').classList.add('hidden');
       mostrarVista('dashboard');
       Admin.init();
+      _actualizarNavBingo();
     } else {
       document.getElementById('nav-admin').classList.add('hidden');
       document.getElementById('nav-usuario').classList.remove('hidden');
       mostrarVista('mi-resumen');
+      _actualizarNavBingo();
     }
 
     // Delegación de clics en nav
@@ -74,6 +79,41 @@ const App = (() => {
     });
   }
 
+  // Muestra u oculta los ítems Bingo en el nav según si hay sala activa
+  async function _actualizarNavBingo() {
+    const navItems = document.querySelectorAll('.nav-item[data-view="bingo-juego"]');
+    if (!navItems.length) return;
+    try {
+      const res = await fetch(CONFIG.BINGO_URL + '/api/bingo/salaActiva', {
+        headers: { Authorization: 'Bearer ' + localStorage.getItem('fondo_token') }
+      });
+      navItems.forEach(item => item.classList.toggle('hidden', !res.ok));
+    } catch {
+      navItems.forEach(item => item.classList.add('hidden'));
+    }
+  }
+
+  // ── Hamburger móvil ──────────────────────────────────────
+  (function _initHamburger() {
+    const sidebar  = document.getElementById('sidebar');
+    const overlay  = document.getElementById('sidebar-overlay');
+    const btnHamb  = document.getElementById('btn-hamburger');
+    if (!btnHamb) return;
+
+    function openSidebar()  { sidebar.classList.add('open');    overlay.classList.add('visible'); }
+    function closeSidebar() { sidebar.classList.remove('open'); overlay.classList.remove('visible'); }
+
+    btnHamb.addEventListener('click', () =>
+      sidebar.classList.contains('open') ? closeSidebar() : openSidebar()
+    );
+    overlay.addEventListener('click', closeSidebar);
+
+    // Cerrar al elegir una opción
+    document.querySelectorAll('.nav-item').forEach(link => {
+      link.addEventListener('click', closeSidebar);
+    });
+  })();
+
   // Arrancar al cargar la página
   document.addEventListener('DOMContentLoaded', () => {
     if (Auth.iniciado()) {
@@ -81,5 +121,5 @@ const App = (() => {
     }
   });
 
-  return { iniciar, mostrarVista };
+  return { iniciar, mostrarVista, actualizarNavBingo: _actualizarNavBingo };
 })();

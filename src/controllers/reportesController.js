@@ -195,28 +195,34 @@ exports.saldoFondo = async (req, res) => {
 
 async function _calcularDistribucion(idParam) {
     const [[param]] = await db.query(
-        'SELECT id, anio_fiscal FROM parametros WHERE id = ?', [idParam]
+        'SELECT id, anio_fiscal, monto_cupo, administracion FROM parametros WHERE id = ?', [idParam]
     );
 
-    // Intereses, multas de crédito y multas de aporte — filtrados por año fiscal
+    // Intereses, multas de crédito, multas de aporte y aportes del ejercicio
     const [[totales]] = await db.query(
         `SELECT COALESCE(SUM(interes_credito),    0) AS total_intereses,
                 COALESCE(SUM(valor_multa_credito), 0) AS total_multas_credito,
-                COALESCE(SUM(valor_multa_aporte),  0) AS total_multas_aporte
+                COALESCE(SUM(valor_multa_aporte),  0) AS total_multas_aporte,
+                COALESCE(SUM(aporte),              0) AS total_aportes_fiscal
            FROM aportes WHERE id_parametros = ?`, [idParam]
     );
 
-    // Ganancia neta de eventos del mismo año fiscal (total_recaudado - valor_costo)
-    const [[{ ganancia_eventos }]] = await db.query(
-        `SELECT COALESCE(SUM(total_ganancia), 0) AS ganancia_eventos
+    // Eventos del año fiscal: recaudado bruto, costo y ganancia neta
+    const [[evt]] = await db.query(
+        `SELECT COALESCE(SUM(total_recaudado), 0) AS total_recaudado_eventos,
+                COALESCE(SUM(valor_costo),     0) AS total_costo_eventos,
+                COALESCE(SUM(total_ganancia),  0) AS ganancia_eventos
            FROM eventos WHERE anio_corte = ?`, [param.anio_fiscal]
     );
 
-    const total_intereses      = parseFloat(totales.total_intereses);
-    const total_multas_credito = parseFloat(totales.total_multas_credito);
-    const total_multas_aporte  = parseFloat(totales.total_multas_aporte);
-    const total_eventos        = parseFloat(ganancia_eventos);
-    const totalDistribuir      = total_intereses + total_multas_credito + total_multas_aporte + total_eventos;
+    const total_intereses          = parseFloat(totales.total_intereses);
+    const total_multas_credito     = parseFloat(totales.total_multas_credito);
+    const total_multas_aporte      = parseFloat(totales.total_multas_aporte);
+    const total_aportes_fiscal     = parseFloat(totales.total_aportes_fiscal);
+    const total_eventos            = parseFloat(evt.ganancia_eventos);
+    const total_recaudado_eventos  = parseFloat(evt.total_recaudado_eventos);
+    const total_costo_eventos      = parseFloat(evt.total_costo_eventos);
+    const totalDistribuir          = total_intereses + total_multas_credito + total_multas_aporte + total_eventos;
 
     // Todos los usuarios activos que sean asociados (tienen parametros_ahorro o algún aporte)
     // El rol de sistema no determina la participación en el fondo
@@ -240,6 +246,14 @@ async function _calcularDistribucion(idParam) {
 
     const totalAhorro = rows.reduce((s, r) => s + parseFloat(r.ahorro_total), 0);
 
+    // Administración = (aportes del ejercicio / monto_cupo) * tarifa_administracion
+    const monto_cupo     = parseFloat(param.monto_cupo)     || 0;
+    const tarifa_admin   = parseFloat(param.administracion) || 0;
+    const total_administracion = monto_cupo > 0
+        ? Math.round((total_aportes_fiscal / monto_cupo) * tarifa_admin * 100) / 100
+        : 0;
+    const total_neto = Math.round((totalDistribuir - total_administracion) * 100) / 100;
+
     const registros = rows.map(r => {
         const ahorro       = parseFloat(r.ahorro_total);
         const porcentaje   = totalAhorro > 0 ? ahorro / totalAhorro * 100          : 0;
@@ -257,13 +271,17 @@ async function _calcularDistribucion(idParam) {
     });
 
     return {
-        anio_fiscal:         param.anio_fiscal,
+        anio_fiscal:            param.anio_fiscal,
         total_intereses,
         total_multas_credito,
         total_multas_aporte,
         total_eventos,
-        total_distribuir:    Math.round(totalDistribuir * 100) / 100,
-        total_ahorro:        totalAhorro,
+        total_recaudado_eventos,
+        total_costo_eventos,
+        total_administracion,
+        total_neto,
+        total_distribuir:       Math.round(totalDistribuir * 100) / 100,
+        total_ahorro:           totalAhorro,
         registros
     };
 }

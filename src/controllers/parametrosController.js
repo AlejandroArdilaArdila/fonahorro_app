@@ -20,7 +20,7 @@ exports.listar = async (req, res) => {
 };
 
 exports.crear = async (req, res) => {
-    const { anio_fiscal, monto_cupo, valor_multa_aporte, valor_multa_credito, dia_pago, mes_inicio } = req.body;
+    const { anio_fiscal, monto_cupo, valor_multa_aporte, valor_multa_credito, administracion, dia_pago, mes_inicio } = req.body;
     if (!anio_fiscal || dia_pago === undefined || mes_inicio === undefined) {
         return res.status(400).json({ error: 'anio_fiscal, dia_pago y mes_inicio son requeridos.' });
     }
@@ -36,9 +36,9 @@ exports.crear = async (req, res) => {
 
         const [result] = await db.query(
             `INSERT INTO parametros
-             (anio_fiscal, monto_cupo, valor_multa_aporte, valor_multa_credito, dia_pago, mes_inicio, estado)
-             VALUES (?, ?, ?, ?, ?, ?, 'activo')`,
-            [anio_fiscal, monto_cupo || 0, valor_multa_aporte || 0, valor_multa_credito || 0, dia_pago, mes_inicio]
+             (anio_fiscal, monto_cupo, valor_multa_aporte, valor_multa_credito, administracion, dia_pago, mes_inicio, estado)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'activo')`,
+            [anio_fiscal, monto_cupo || 0, valor_multa_aporte || 0, valor_multa_credito || 0, administracion || 0, dia_pago, mes_inicio]
         );
         res.status(201).json({ mensaje: 'Parámetro creado y activado.', id: result.insertId });
     } catch (error) {
@@ -62,7 +62,7 @@ exports.activar = async (req, res) => {
 
 exports.actualizar = async (req, res) => {
     const { id } = req.params;
-    const { monto_cupo, valor_multa_aporte, valor_multa_credito, dia_pago, mes_inicio } = req.body;
+    const { monto_cupo, valor_multa_aporte, valor_multa_credito, administracion, dia_pago, mes_inicio } = req.body;
     try {
         const [existe] = await db.query('SELECT id FROM parametros WHERE id = ?', [id]);
         if (existe.length === 0) return res.status(404).json({ error: 'Parámetro no encontrado.' });
@@ -72,6 +72,7 @@ exports.actualizar = async (req, res) => {
         if (monto_cupo !== undefined)        { campos.push('monto_cupo = ?');           valores.push(monto_cupo); }
         if (valor_multa_aporte !== undefined) { campos.push('valor_multa_aporte = ?');   valores.push(valor_multa_aporte); }
         if (valor_multa_credito !== undefined){ campos.push('valor_multa_credito = ?');  valores.push(valor_multa_credito); }
+        if (administracion !== undefined)     { campos.push('administracion = ?');       valores.push(administracion); }
         if (dia_pago !== undefined)           { campos.push('dia_pago = ?');             valores.push(dia_pago); }
         if (mes_inicio !== undefined)         { campos.push('mes_inicio = ?');           valores.push(mes_inicio); }
         if (campos.length === 0) return res.status(400).json({ error: 'No hay campos para actualizar.' });
